@@ -70,6 +70,8 @@ public class DialogLandConfig extends BaseUIConfig{
 //                    }
 //                })
 //                .build());
+        initDialogPageBackground();
+        configSwitchAcc();
         mAuthHelper.setUIClickListener(new CustomAuthUIControlClickListener());
         mAuthHelper.setAuthUIConfig(config.setScreenOrientation(authPageOrientation).create());
     }
