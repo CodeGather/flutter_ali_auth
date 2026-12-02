@@ -2,6 +2,7 @@ package com.sean.rao.ali_auth.config;
 
 import android.content.pm.ActivityInfo;
 import android.os.Build;
+import android.view.View;
 
 import androidx.core.graphics.drawable.RoundedBitmapDrawable;
 import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
@@ -32,20 +33,13 @@ public class DialogPortConfig extends BaseUIConfig {
         }
         updateScreenSize(authPageOrientation);
 
-        mAuthHelper.addAuthRegistViewConfig("switch_msg", new AuthRegisterViewConfig.Builder()
-                .setView(initSwitchView(420))
-                .setRootViewId(AuthRegisterViewConfig.RootViewId.ROOT_VIEW_ID_BODY)
-//                .setCustomInterface(new CustomInterface() {
-//                    @Override
-//                    public void onClick(Context context) {
-//                      JSONObject jsonObj = new JSONObject();
-//                      jsonObj.put("code", "7000001");
-//                      jsonObj.put("data", "");
-//                      jsonObj.put("msg", "切换到短信登录方式");
-//                      eventSink.success(jsonObj);
-//                    }
-//                })
-                .build());
+        View thirdView = initSwitchView(420);
+        if (thirdView != null) {
+            mAuthHelper.addAuthRegistViewConfig("switch_msg", new AuthRegisterViewConfig.Builder()
+                    .setView(thirdView)
+                    .setRootViewId(AuthRegisterViewConfig.RootViewId.ROOT_VIEW_ID_BODY)
+                    .build());
+        }
 
         if (jsonObject.containsKey("pageBackgroundPath") && !jsonObject.getString("pageBackgroundPath").isEmpty()) {
             try {
@@ -57,6 +51,7 @@ public class DialogPortConfig extends BaseUIConfig {
                 showResult("500000", "背景处理时出现错误", e.getMessage());
             }
         }
+        configSwitchAcc();
         mAuthHelper.setUIClickListener(new CustomAuthUIControlClickListener());
         mAuthHelper.setAuthUIConfig(config.setScreenOrientation(authPageOrientation).create());
     }

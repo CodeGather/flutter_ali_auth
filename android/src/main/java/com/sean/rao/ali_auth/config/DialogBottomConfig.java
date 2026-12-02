@@ -47,6 +47,7 @@ public class DialogBottomConfig extends BaseUIConfig {
             }
         }
 
+        configSwitchAcc();
         mAuthHelper.setUIClickListener(new CustomAuthUIControlClickListener());
         mAuthHelper.setAuthUIConfig(config.setScreenOrientation(authPageOrientation).create());
     }

@@ -2,6 +2,8 @@ package com.sean.rao.ali_auth.login;
 
 import android.app.Activity;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Build;
 import android.util.Log;
 
 import androidx.annotation.IntRange;
@@ -16,6 +18,7 @@ import com.mobile.auth.gatewayauth.TokenResultListener;
 import com.mobile.auth.gatewayauth.model.TokenRet;
 import com.sean.rao.ali_auth.common.LoginParams;
 import com.sean.rao.ali_auth.config.BaseUIConfig;
+import com.sean.rao.ali_auth.utils.AppUtils;
 import com.sean.rao.ali_auth.utils.UtilTool;
 
 import java.util.Map;
@@ -310,12 +313,91 @@ public class OneKeyLoginPublic extends LoginParams {
     private AuthUIConfig.Builder getFormatConfig(JSONObject jsonObject){
         AuthUIConfig.Builder config = JSON.parseObject(JSONObject.toJSONString(jsonObject), AuthUIConfig.Builder.class);
 
+        if (jsonObject.get("navTextWeight") instanceof Number) {
+            int typefaceWeight = ((Number) jsonObject.get("navTextWeight")).intValue();
+            switch (typefaceWeight) {
+                case 100:
+                case 200:
+                case 300:
+                case 400:
+                case 500:
+                case 600:
+                case 700:
+                case 800:
+                case 900:
+                    break;
+                default:
+                    typefaceWeight = 400;
+                    break;
+            }
+            if (Build.VERSION.SDK_INT >= 28) {
+                config.setNavTypeface(Typeface.create(Typeface.DEFAULT, typefaceWeight, false));
+            } else if (typefaceWeight == 600 || typefaceWeight == 700
+                    || typefaceWeight == 800 || typefaceWeight == 900) {
+                config.setNavTypeface(Typeface.DEFAULT_BOLD);
+            } else {
+                config.setNavTypeface(Typeface.DEFAULT);
+            }
+        }
+
+        if (jsonObject.get("numberTextWeight") instanceof Number) {
+            int typefaceWeight = ((Number) jsonObject.get("numberTextWeight")).intValue();
+            switch (typefaceWeight) {
+                case 100:
+                case 200:
+                case 300:
+                case 400:
+                case 500:
+                case 600:
+                case 700:
+                case 800:
+                case 900:
+                    break;
+                default:
+                    typefaceWeight = 400;
+                    break;
+            }
+            if (Build.VERSION.SDK_INT >= 28) {
+                config.setNumberTypeface(Typeface.create(Typeface.DEFAULT, typefaceWeight, false));
+            } else if (typefaceWeight >= 600) {
+                config.setNumberTypeface(Typeface.DEFAULT_BOLD);
+            } else {
+                config.setNumberTypeface(Typeface.DEFAULT);
+            }
+        }
+        if (jsonObject.get("numberTextSpace") instanceof Number) {
+            config.setNumberTextSpace(((Number) jsonObject.get("numberTextSpace")).floatValue());
+        }
+
+        // Dart maps deprecated logBtnTextBold=true to 600 and defaults missing weight to 400.
+        // Keep the same mapping here in case an older JSON payload still has only logBtnTextBold.
+        if (jsonObject.get("logBtnTextWeight") instanceof Number
+                && AppUtils.isExactDesignTextWeight(((Number) jsonObject.get("logBtnTextWeight")).intValue())) {
+            config.setLogBtnTypeface(AppUtils.typefaceForDesignWeight(
+                    ((Number) jsonObject.get("logBtnTextWeight")).intValue()));
+        } else if (jsonObject.getBooleanValue("logBtnTextBold")) {
+            config.setLogBtnTypeface(AppUtils.typefaceForDesignWeight(600));
+        } else {
+            config.setLogBtnTypeface(AppUtils.typefaceForDesignWeight(400));
+        }
+
+        if (jsonObject.get("switchAccTextWeight") instanceof Number) {
+            config.setSwitchTypeface(AppUtils.typefaceForDesignWeight(
+                    ((Number) jsonObject.get("switchAccTextWeight")).intValue()));
+        }
+
         // 设置按钮的背景
         // 20230518 修正错误 setLoadingBackgroundPath -> setLogBtnBackgroundPath
-        if (jsonObject.getString("logBtnBackgroundPath") != null && jsonObject.getString("logBtnBackgroundPath").contains(",")) {
-            config.setLogBtnBackgroundDrawable(UtilTool.getStateListDrawable(mContext, jsonObject.getString("logBtnBackgroundPath")));
-        } else {
-            config.setLogBtnBackgroundPath(UtilTool.flutterToPath(jsonObject.getString("logBtnBackgroundPath")));
+        String logBtnBackgroundPath = jsonObject.getString("logBtnBackgroundPath");
+        if (logBtnBackgroundPath != null && logBtnBackgroundPath.contains(",")) {
+            config.setLogBtnBackgroundDrawable(UtilTool.getStateListDrawable(mContext, logBtnBackgroundPath));
+        } else if (logBtnBackgroundPath != null && !logBtnBackgroundPath.isEmpty()) {
+            config.setLogBtnBackgroundPath(UtilTool.flutterToPath(logBtnBackgroundPath));
+        } else if (jsonObject.get("logBtnBackgroundColor") instanceof Number) {
+            android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
+            background.setColor(((Number) jsonObject.get("logBtnBackgroundColor")).intValue());
+            background.setCornerRadius(AppUtils.dp2px(mContext, jsonObject.getIntValue("logBtnCornerRadius")));
+            config.setLogBtnBackgroundDrawable(background);
         }
         /**
          *  authPageActIn = var1;

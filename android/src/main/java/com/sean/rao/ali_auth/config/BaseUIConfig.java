@@ -1,22 +1,29 @@
 package com.sean.rao.ali_auth.config;
 
 import android.content.pm.ActivityInfo;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
 import android.widget.Space;
 import android.widget.TextView;
 
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.mobile.auth.gatewayauth.AuthRegisterViewConfig;
 import com.sean.rao.ali_auth.common.Constant;
 
 import com.sean.rao.ali_auth.common.LoginParams;
@@ -77,6 +84,9 @@ public abstract class BaseUIConfig extends LoginParams {
      */
     protected View initSwitchView(int marginTop) {
         JSONObject customThirdView = jsonObject.getJSONObject("customThirdView");
+        if (customThirdView == null) {
+            return null;
+        }
         /// 名称列表
         JSONArray customThirdViewName = customThirdView.getJSONArray("viewItemName");
         /// 图片路径列表
@@ -98,7 +108,11 @@ public abstract class BaseUIConfig extends LoginParams {
             );
             linearLayout.setLayoutParams(LayoutParams);
             linearLayout.setOrientation(LinearLayout.HORIZONTAL);
-            linearLayout.setGravity(Gravity.CENTER_HORIZONTAL);
+            if (customThirdView.getFloatValue("left") > 0) {
+                linearLayout.setGravity(Gravity.START);
+            } else {
+                linearLayout.setGravity(Gravity.CENTER_HORIZONTAL);
+            }
 
             for (int i = 0; i < customThirdViewItem.size(); i++) {
                 if (customThirdViewItem.get(i) != null && !String.valueOf(customThirdViewItem.get(i)).isEmpty()) {
@@ -187,6 +201,182 @@ public abstract class BaseUIConfig extends LoginParams {
             return linearLayout;
         } else {
             return null;
+        }
+    }
+
+    /**
+     * Official AuthUIConfig has no switch-button background API.
+     * When {@code switchAccBackgroundColor} is set, hide the default text
+     * control and register a same-size button. The existing full-port
+     * larger hit-area path is preserved when {@code switchCheck} is false.
+     *
+     * @return true when the official switch was replaced
+     */
+    protected boolean configSwitchAcc() {
+        if (jsonObject.getBooleanValue("switchAccHidden")) {
+            return false;
+        }
+        Object backgroundValue = jsonObject.get("switchAccBackgroundColor");
+        boolean hasBackground = backgroundValue instanceof Number;
+        int switchHeight = jsonObject.getIntValue("switchAccButtonHeight");
+        boolean expandHit = switchHeight > 0 && !jsonObject.getBooleanValue("switchCheck", true);
+        if (!hasBackground && !expandHit) {
+            return false;
+        }
+
+        config.setSwitchAccHidden(true);
+        Button alternate = new Button(mActivity);
+        alternate.setText(jsonObject.getString("switchAccText") == null
+                ? "其他登录方式" : jsonObject.getString("switchAccText"));
+        alternate.setTextSize(TypedValue.COMPLEX_UNIT_SP,
+                jsonObject.getIntValue("switchAccTextSize", 14));
+        // formatParmas has already converted top-level colors to ARGB ints.
+        int color = jsonObject.getIntValue("switchAccTextColor", Color.DKGRAY);
+        alternate.setTextColor(color);
+        int switchWeight = 400;
+        if (jsonObject.get("switchAccTextWeight") instanceof Number) {
+            switchWeight = ((Number) jsonObject.get("switchAccTextWeight")).intValue();
+        }
+        alternate.setTypeface(AppUtils.typefaceForDesignWeight(switchWeight));
+        alternate.setAllCaps(false);
+        alternate.setGravity(Gravity.CENTER);
+        alternate.setPadding(0, 0, 0, 0);
+        alternate.setStateListAnimator(null);
+
+        int height;
+        int topMargin;
+        if (expandHit && !hasBackground) {
+            height = Math.max(48, switchHeight);
+            // Keep the original label center while expanding above and below.
+            topMargin = (int) (jsonObject.getIntValue("switchOffsetY")
+                    + (19 - height) / 2f);
+        } else {
+            height = switchHeight > 0 ? switchHeight : 30;
+            topMargin = jsonObject.getIntValue("switchOffsetY");
+        }
+
+        if (hasBackground) {
+            GradientDrawable background = new GradientDrawable();
+            background.setColor(((Number) backgroundValue).intValue());
+            background.setCornerRadius(AppUtils.dp2px(mContext,
+                    jsonObject.getIntValue("switchAccCornerRadius")));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                alternate.setBackground(new RippleDrawable(
+                        ColorStateList.valueOf((color & 0x00ffffff) | 0x20000000),
+                        background, null));
+            } else {
+                alternate.setBackground(background);
+            }
+        } else {
+            GradientDrawable mask = new GradientDrawable();
+            mask.setColor(Color.WHITE);
+            mask.setCornerRadius(AppUtils.dp2px(mContext, 24));
+            alternate.setBackground(new RippleDrawable(
+                    ColorStateList.valueOf((color & 0x00ffffff) | 0x20000000), null, mask));
+        }
+
+        RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
+                AppUtils.dp2px(mContext, jsonObject.getIntValue("switchAccButtonWidth", 200)),
+                AppUtils.dp2px(mContext, height));
+        params.addRule(RelativeLayout.CENTER_HORIZONTAL);
+        params.topMargin = AppUtils.dp2px(mContext, topMargin);
+        alternate.setLayoutParams(params);
+        alternate.setOnClickListener(view -> {
+            view.setEnabled(false);
+            // Notify before dismissal so Flutter can prepare the next
+            // frame. Native code owns this close, with no second request.
+            showResult("700001", "用户切换其他登录方式", "");
+            mAuthHelper.quitLoginPage();
+        });
+        mAuthHelper.addAuthRegistViewConfig("auth_alternate", new AuthRegisterViewConfig.Builder()
+                .setView(alternate)
+                .setRootViewId(AuthRegisterViewConfig.RootViewId.ROOT_VIEW_ID_BODY)
+                .build());
+        return true;
+    }
+
+
+    /**
+     * Custom title / subtitle / text buttons on the official auth page.
+     * Coordinates are in dp. A positive {@code right} or {@code bottom}
+     * pins that edge; otherwise {@code left} / {@code top} are used.
+     */
+    protected void initCustomTextViews() {
+        if (jsonObject == null) return;
+        Object raw = jsonObject.get("customTextViews");
+        if (!(raw instanceof com.alibaba.fastjson2.JSONArray)) return;
+        com.alibaba.fastjson2.JSONArray items = (com.alibaba.fastjson2.JSONArray) raw;
+        for (int i = 0; i < items.size(); i++) {
+            Object entry = items.get(i);
+            if (!(entry instanceof JSONObject)) continue;
+            JSONObject item = (JSONObject) entry;
+            String title = item.getString("text");
+            if (title == null || title.isEmpty()) continue;
+
+            android.widget.TextView view;
+            String action = item.getString("action");
+            boolean clickable = "otherPhone".equals(action);
+            if (clickable) {
+                android.widget.Button button = new android.widget.Button(mActivity);
+                button.setAllCaps(false);
+                button.setStateListAnimator(null);
+                button.setBackground(null);
+                button.setPadding(0, 0, 0, 0);
+                button.setOnClickListener(v -> {
+                    v.setEnabled(false);
+                    showResult("700001", "用户切换其他登录方式", "");
+                    mAuthHelper.quitLoginPage();
+                });
+                view = button;
+            } else {
+                view = new android.widget.TextView(mContext);
+            }
+            view.setText(title);
+            view.setIncludeFontPadding(false);
+            int fontSize = item.getIntValue("fontSize", 14);
+            view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, fontSize);
+            Object colorValue = item.get("color");
+            if (colorValue instanceof Number) {
+                view.setTextColor(((Number) colorValue).intValue());
+            } else if (colorValue instanceof String && ((String) colorValue).startsWith("#")) {
+                view.setTextColor(Color.parseColor((String) colorValue));
+            } else {
+                view.setTextColor(Color.parseColor("#292929"));
+            }
+            int weight = item.getIntValue("fontWeight", 400);
+            if (Build.VERSION.SDK_INT >= 28) {
+                view.setTypeface(Typeface.create(Typeface.DEFAULT, weight, false));
+            } else if (weight >= 600) {
+                view.setTypeface(Typeface.DEFAULT_BOLD);
+            } else {
+                view.setTypeface(Typeface.DEFAULT);
+            }
+
+            int widthDp = item.getIntValue("width");
+            int heightDp = item.getIntValue("height");
+            int widthPx = widthDp > 0 ? AppUtils.dp2px(mContext, widthDp) : RelativeLayout.LayoutParams.WRAP_CONTENT;
+            int heightPx = heightDp > 0 ? AppUtils.dp2px(mContext, heightDp) : RelativeLayout.LayoutParams.WRAP_CONTENT;
+            RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(widthPx, heightPx);
+            boolean hasRight = item.get("right") instanceof Number;
+            boolean hasBottom = item.get("bottom") instanceof Number;
+            if (hasRight) {
+                params.addRule(RelativeLayout.ALIGN_PARENT_END);
+                params.rightMargin = AppUtils.dp2px(mContext, item.getIntValue("right"));
+            } else if (item.get("left") instanceof Number) {
+                params.leftMargin = AppUtils.dp2px(mContext, item.getIntValue("left"));
+            }
+            if (hasBottom) {
+                params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+                params.bottomMargin = AppUtils.dp2px(mContext, item.getIntValue("bottom"));
+            } else if (item.get("top") instanceof Number) {
+                params.topMargin = AppUtils.dp2px(mContext, item.getIntValue("top"));
+            }
+            view.setLayoutParams(params);
+            view.setGravity(hasRight ? Gravity.END | Gravity.CENTER_VERTICAL : Gravity.START | Gravity.CENTER_VERTICAL);
+            mAuthHelper.addAuthRegistViewConfig("custom_text_" + i, new AuthRegisterViewConfig.Builder()
+                    .setView(view)
+                    .setRootViewId(AuthRegisterViewConfig.RootViewId.ROOT_VIEW_ID_BODY)
+                    .build());
         }
     }
 

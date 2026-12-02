@@ -84,6 +84,15 @@ class AliAuthModel {
   /// @Deprecated("即将删除的属性......")
   late int? navTextSize;
 
+  /// 导航栏/弹窗标题字重，可选。对应设计稿的 `100–900` 九档整数：
+  /// `100` UltraLight、`200` Thin、`300` Light、`400` Regular、
+  /// `500` Medium、`600` Semibold、`700` Bold、`800` Heavy、`900` Black。
+  ///
+  /// 不传或其他值一律按 Regular（`400`）处理，不吸附到最近档。
+  /// iOS 映射为官方 `UIFontWeight`。Android 在 API 28+ 将该整数传给 `setNavTypeface`；
+  /// 更低系统仅能近似：`600`–`900` 为粗体，其余为 Regular。
+  late int? navTextWeight;
+
   /// 设置导航栏返回按钮图片路径
   late String? navReturnImgPath;
 
@@ -163,6 +172,12 @@ class AliAuthModel {
   /// 设置slogan 相对导航栏顶部的 位移，单位dp
   late int? sloganOffsetY;
 
+  /// slogan 相对默认位置的 X 轴偏移，单位 dp。
+  late int? sloganOffsetX;
+
+  /// slogan 布局对齐方式，只支持 left / centerHorizntal / right。
+  late Gravity? sloganLayoutGravity;
+
   /// 设置slogan 相对底部的 位移，单位dp
   // ignore: non_constant_identifier_names
   late int? sloganOffsetY_B;
@@ -175,6 +190,12 @@ class AliAuthModel {
   /// 设置⼿机号码字体⼤⼩
   /// @Deprecated("即将删除的属性......")
   late int? numberSize;
+
+  /// 号码栏字重，可选。对应设计稿的 `100–900` 九档，规则与 [navTextWeight] 相同。
+  late int? numberTextWeight;
+
+  /// 号码栏字间距，单位 dp。对应 Android `setNumberTextSpace`。
+  late double? numberTextSpace;
 
   /// 设置号码栏控件相对导航栏顶部的位移，单位 dp
   late int? numFieldOffsetY;
@@ -221,7 +242,19 @@ class AliAuthModel {
   /// Solid fallback and corner radius (vp/pt/dp) for native authorization buttons.
   late String? logBtnBackgroundColor;
   late int? logBtnCornerRadius;
+
+  /// 设置登录按钮文字是否加粗。
+  ///
+  /// 不建议使用，请改用 [logBtnTextWeight]。
+  /// `true` 相当于 [logBtnTextWeight] 为 Semibold（`600`）；若同时传入有效字重，以字重为准。
+  @Deprecated('不建议使用，请改用 logBtnTextWeight')
   late bool? logBtnTextBold;
+
+  /// 登录按钮字重，可选。对应设计稿的 `100–900` 九档，规则与 [navTextWeight] 相同。
+  ///
+  /// 默认值为系统 Regular（`400`），即 iOS 的 `systemFontOfSize`、Android 的 `Typeface.DEFAULT`。
+  /// 旧版 [logBtnTextBold] 为 `true` 时，按 Semibold（`600`）写入该值。
+  late int? logBtnTextWeight;
 
   /// 设置登录按钮相对导航栏顶部的位移，单位 dp
   late int? logBtnOffsetY;
@@ -260,9 +293,19 @@ class AliAuthModel {
   /// @Deprecated("即将删除的属性......")
   late int? switchAccTextSize;
 
+  /// 切换账号/手动输入按钮字重，可选。对应设计稿的 `100–900` 九档，规则与 [navTextWeight] 相同。
+  late int? switchAccTextWeight;
+
   /// Optional accessible target size, without enlarging the label (Android/iOS).
   late int? switchAccButtonWidth;
   late int? switchAccButtonHeight;
+
+  /// 切换按钮背景色。仅在设置后生效，不传则保持 SDK 默认文本按钮。
+  /// 官方 SDK 无背景色接口：iOS 作用于官方 `changeBtn`，Android 用同尺寸自定义按钮替换。
+  late String? switchAccBackgroundColor;
+
+  /// 切换按钮背景圆角，单位 dp。需同时设置 [switchAccBackgroundColor]。
+  late int? switchAccCornerRadius;
 
   /// 设置换按钮相对导航栏顶部的位移，单位 dp
   late int? switchOffsetY;
@@ -282,6 +325,9 @@ class AliAuthModel {
   /// 第三方图标按钮居中布局
   /// 第三方布局图片路径
   late CustomThirdView? customThirdView;
+
+  /// 授权页上的自定义文案 / 文字按钮（标题、副标题、右上角入口等）。
+  late List<AliAuthCustomText>? customTextViews;
 
   /// ------- 九、协议栏 --------- ///
 
@@ -450,6 +496,10 @@ class AliAuthModel {
 
   /// bar的背景色 默认颜色为白色 #FFFFFF
   late String? alertTitleBarColor;
+
+  /// 弹窗标题相对标题栏顶部的 Y 偏移，单位 dp。仅 iOS（`alertTitleFrameBlock`）。
+  /// 不传则使用 SDK 默认位置。Android 无对应官方接口。
+  late int? alertTitleOffsetY;
 
   /// bar的关闭按钮
   late bool? alertCloseItemIsHidden;
@@ -681,6 +731,7 @@ class AliAuthModel {
     this.navColor,
     this.navText,
     this.navTextColor,
+    this.navTextWeight,
     this.navReturnImgPath,
     this.navReturnImgWidth,
     this.navReturnImgHeight,
@@ -692,9 +743,13 @@ class AliAuthModel {
     this.logoHidden,
     this.numberColor,
     this.numberSize,
+    this.numberTextWeight,
+    this.numberTextSpace,
     this.switchAccHidden,
     this.switchAccButtonWidth,
     this.switchAccButtonHeight,
+    this.switchAccBackgroundColor,
+    this.switchAccCornerRadius,
     this.switchCheck,
     this.switchAccTextColor,
     this.logBtnText,
@@ -726,9 +781,13 @@ class AliAuthModel {
     this.logBtnBackgroundPath,
     this.logBtnBackgroundColor,
     this.logBtnCornerRadius,
+    @Deprecated('不建议使用，请改用 logBtnTextWeight')
     this.logBtnTextBold,
+    this.logBtnTextWeight,
     this.loadingImgPath,
     this.sloganOffsetY,
+    this.sloganOffsetX,
+    this.sloganLayoutGravity,
     this.logoOffsetY,
     // ignore: non_constant_identifier_names
     this.logoOffsetY_B,
@@ -761,6 +820,7 @@ class AliAuthModel {
     this.logoWidth,
     this.logoHeight,
     this.switchAccTextSize,
+    this.switchAccTextWeight,
     this.switchAccText,
     this.sloganTextSize,
     this.sloganHidden,
@@ -805,6 +865,7 @@ class AliAuthModel {
     this.autoHideLoginLoading,
     this.isHiddenCustom,
     this.customThirdView,
+    this.customTextViews,
     this.backgroundColor,
     /**
      * "assets/background_gif.gif"
@@ -821,6 +882,7 @@ class AliAuthModel {
     this.bottomNavBarColor,
     this.alertBarIsHidden,
     this.alertTitleBarColor,
+    this.alertTitleOffsetY,
     this.alertCloseItemIsHidden,
     this.alertCloseImagePath,
     this.alertCloseImageX,
@@ -896,15 +958,39 @@ class AliAuthModel {
     this.toastMarginBottom = 0,
     this.toastPositionMode = 'bottom',
     this.toastDelay = 3,
-    this.fullScreen=false,
-    this.authPageUseDayLight=false,
-    this.keepAllPageHideNavigationBar=false,
-    this.closeAuthPageReturnBack=false,
+    this.fullScreen = false,
+    this.authPageUseDayLight = false,
+    this.keepAllPageHideNavigationBar = false,
+    this.closeAuthPageReturnBack = false,
   })  : assert(androidSk != null || iosSk != null || ohosSk != null),
         assert(pageType != null),
-        assert(isDelay != null);
+        assert(isDelay != null) {
+    logBtnTextWeight = resolveLogBtnTextWeight(
+      logBtnTextWeight,
+      // ignore: deprecated_member_use_from_same_package
+      logBtnTextBold,
+    );
+  }
 
   Map<String, dynamic> toJson() => _$AliAuthModelToJson(this);
+}
+
+/// 有效字重原样使用；未传或无效时：旧版 [AliAuthModel.logBtnTextBold] 为 true 则返回 `600`，否则默认 `400`。
+int resolveLogBtnTextWeight(int? weight, bool? bold) {
+  switch (weight) {
+    case 100:
+    case 200:
+    case 300:
+    case 400:
+    case 500:
+    case 600:
+    case 700:
+    case 800:
+    case 900:
+      return weight!;
+    default:
+      return bold == true ? 600 : 400;
+  }
 }
 
 Map<String, dynamic> _$AliAuthModelToJson(AliAuthModel instance) =>
@@ -923,6 +1009,7 @@ Map<String, dynamic> _$AliAuthModelToJson(AliAuthModel instance) =>
       'navColor': instance.navColor,
       'navText': instance.navText,
       'navTextColor': instance.navTextColor ?? "#000000",
+      'navTextWeight': instance.navTextWeight,
       'navReturnImgPath': instance.navReturnImgPath,
       'navReturnImgWidth': instance.navReturnImgWidth,
       'navReturnImgHeight': instance.navReturnImgHeight,
@@ -934,9 +1021,13 @@ Map<String, dynamic> _$AliAuthModelToJson(AliAuthModel instance) =>
       'logoHidden': instance.logoHidden,
       'numberColor': instance.numberColor,
       'numberSize': instance.numberSize,
+      'numberTextWeight': instance.numberTextWeight,
+      'numberTextSpace': instance.numberTextSpace,
       'switchAccHidden': instance.switchAccHidden,
       'switchAccButtonWidth': instance.switchAccButtonWidth,
       'switchAccButtonHeight': instance.switchAccButtonHeight,
+      'switchAccBackgroundColor': instance.switchAccBackgroundColor,
+      'switchAccCornerRadius': instance.switchAccCornerRadius,
       'switchCheck': instance.switchCheck,
       'switchAccTextColor': instance.switchAccTextColor,
       'logBtnText': instance.logBtnText ?? "本机一键登录",
@@ -951,8 +1042,16 @@ Map<String, dynamic> _$AliAuthModelToJson(AliAuthModel instance) =>
       'logBtnBackgroundColor': instance.logBtnBackgroundColor,
       'logBtnCornerRadius': instance.logBtnCornerRadius,
       'logBtnTextBold': instance.logBtnTextBold,
+      'logBtnTextWeight': resolveLogBtnTextWeight(
+        instance.logBtnTextWeight,
+        // ignore: deprecated_member_use_from_same_package
+        instance.logBtnTextBold,
+      ),
       'loadingImgPath': instance.loadingImgPath,
       'sloganOffsetY': instance.sloganOffsetY,
+      'sloganOffsetX': instance.sloganOffsetX,
+      'sloganLayoutGravity':
+          EnumUtils.formatGravityValue(instance.sloganLayoutGravity),
       'logoOffsetY': instance.logoOffsetY,
       'logoOffsetY_B': instance.logoOffsetY_B,
       'logoScaleType': instance.logoScaleType?.index ?? 2,
@@ -979,6 +1078,7 @@ Map<String, dynamic> _$AliAuthModelToJson(AliAuthModel instance) =>
       'logoWidth': instance.logoWidth,
       'logoHeight': instance.logoHeight,
       'switchAccTextSize': instance.switchAccTextSize,
+      'switchAccTextWeight': instance.switchAccTextWeight,
       'switchAccText': instance.switchAccText ?? "切换到其他方式",
       'sloganTextSize': instance.sloganTextSize,
       'sloganHidden': instance.sloganHidden,
@@ -1032,6 +1132,8 @@ Map<String, dynamic> _$AliAuthModelToJson(AliAuthModel instance) =>
       'privacyConectTexts': instance.privacyConectTexts ?? [",", "", "和"],
       'isHiddenCustom': instance.isHiddenCustom,
       'customThirdView': instance.customThirdView?.toJson() ?? {},
+      'customTextViews':
+          instance.customTextViews?.map((item) => item.toJson()).toList() ?? [],
       'backgroundColor': instance.backgroundColor ?? "#000000",
       'pageBackgroundPath': instance.pageBackgroundPath,
       'backgroundImageContentMode':
@@ -1040,6 +1142,7 @@ Map<String, dynamic> _$AliAuthModelToJson(AliAuthModel instance) =>
       'alertBarIsHidden': instance.alertBarIsHidden,
       'alertTitleBarColor':
           instance.alertTitleBarColor ?? instance.navColor ?? "#ffffff",
+      'alertTitleOffsetY': instance.alertTitleOffsetY,
       'alertCloseItemIsHidden': instance.alertCloseItemIsHidden,
       'alertCloseImagePath': instance.alertCloseImagePath,
       'alertCloseImageX': instance.alertCloseImageX,
@@ -1123,7 +1226,8 @@ Map<String, dynamic> _$AliAuthModelToJson(AliAuthModel instance) =>
       'toastDelay': instance.toastDelay,
       'fullScreen': instance.fullScreen ?? false,
       'authPageUseDayLight': instance.authPageUseDayLight ?? false,
-      'keepAllPageHideNavigationBar': instance.keepAllPageHideNavigationBar ?? false,
+      'keepAllPageHideNavigationBar':
+          instance.keepAllPageHideNavigationBar ?? false,
       'closeAuthPageReturnBack': instance.closeAuthPageReturnBack ?? false,
     };
 
