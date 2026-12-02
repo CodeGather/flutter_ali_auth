@@ -4,8 +4,6 @@ PODS:
     - MJExtension
     - SDWebImage
   - Flutter (1.0.0)
-  - fluttertoast (0.0.2):
-    - Flutter
   - MJExtension (3.4.2)
   - SDWebImage (5.21.3):
     - SDWebImage/Core (= 5.21.3)
@@ -14,7 +12,6 @@ PODS:
 DEPENDENCIES:
   - ali_auth (from `.symlinks/plugins/ali_auth/ios`)
   - Flutter (from `Flutter`)
-  - fluttertoast (from `.symlinks/plugins/fluttertoast/ios`)
 
 SPEC REPOS:
   trunk:
@@ -26,16 +23,13 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/ali_auth/ios"
   Flutter:
     :path: Flutter
-  fluttertoast:
-    :path: ".symlinks/plugins/fluttertoast/ios"
 
 SPEC CHECKSUMS:
-  ali_auth: e5a2a0acc3e99d5618c7a5c729ba74c539bef561
-  Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
-  fluttertoast: fac57e14a92926e51402ed1da7a53ecd30588a44
+  ali_auth: bfe97304275847f6be0d2d521fa8ee947aa7740f
+  Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
   MJExtension: e97d164cb411aa9795cf576093a1fa208b4a8dd8
   SDWebImage: 16309af6d214ba3f77a7c6f6fdda888cb313a50a
 
 PODFILE CHECKSUM: aa816d5d481f63a1be71fbb8f8dddfdb9fb7d204
 
-COCOAPODS: 1.16.2
+COCOAPODS: 1.17.0
