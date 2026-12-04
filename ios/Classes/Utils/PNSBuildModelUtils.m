@@ -6,6 +6,7 @@
 //  Copyright © 2022 Yau的MacBook. All rights reserved.
 //
 #import "NSDictionary+Utils.h"
+#import <objc/runtime.h>
 
 #import "CustomButton.h"
 #import "MJExtension.h"
@@ -28,6 +29,122 @@
 
 /**横屏弹窗*/
 #define TX_Alert_Horizontal_Default_Left_Padding      80.0
+
+/// Full-size custom host that only intercepts hits on interactive subviews.
+/// Official login / privacy / close controls behind this view stay tappable.
+@interface PNSPassthroughView : UIView
+@end
+@implementation PNSPassthroughView
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+  UIView *hit = [super hitTest:point withEvent:event];
+  return hit == self ? nil : hit;
+}
+@end
+
+
+static void PNSApplyHorizontalGravity(CGRect *frame, CGSize superViewSize, NSInteger gravity, CGFloat offsetX) {
+  if (frame == NULL) return;
+  if (gravity == 0) { // left (iOS)
+    frame->origin.x = offsetX;
+  } else if (gravity == 2) { // right (iOS)
+    frame->origin.x = superViewSize.width - frame->size.width - offsetX;
+  } else if (offsetX != 0) {
+    frame->origin.x += offsetX;
+  }
+}
+
+static UIImage *PNSImageWithColor(UIColor *color, CGSize size, CGFloat cornerRadius) {
+  if (color == nil || size.width <= 0 || size.height <= 0) return nil;
+  UIGraphicsBeginImageContextWithOptions(size, NO, 0);
+  UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, size.width, size.height) cornerRadius:cornerRadius];
+  [color setFill];
+  [path fill];
+  UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
+  UIGraphicsEndImageContext();
+  if (image == nil) return nil;
+  CGFloat inset = MAX(cornerRadius, 1);
+  return [image resizableImageWithCapInsets:UIEdgeInsetsMake(inset, inset, inset, inset) resizingMode:UIImageResizingModeStretch];
+}
+
+static CGRect PNSFrameForCustomText(NSDictionary *item, CGSize parentSize) {
+  CGFloat width = [item floatValueForKey:@"width" defaultValue:0];
+  CGFloat height = [item floatValueForKey:@"height" defaultValue:0];
+  if (height <= 0) {
+    height = [item floatValueForKey:@"fontSize" defaultValue:14] + 4;
+  }
+  if (width <= 0) {
+    width = parentSize.width;
+  }
+  CGFloat x = 0;
+  CGFloat y = 0;
+  BOOL hasRight = [item[@"right"] isKindOfClass:[NSNumber class]];
+  BOOL hasLeft = [item[@"left"] isKindOfClass:[NSNumber class]];
+  BOOL hasBottom = [item[@"bottom"] isKindOfClass:[NSNumber class]];
+  BOOL hasTop = [item[@"top"] isKindOfClass:[NSNumber class]];
+  if (hasRight) {
+    x = parentSize.width - [item floatValueForKey:@"right" defaultValue:0] - width;
+  } else if (hasLeft) {
+    x = [item floatValueForKey:@"left" defaultValue:0];
+  }
+  if (hasBottom) {
+    y = parentSize.height - [item floatValueForKey:@"bottom" defaultValue:0] - height;
+  } else if (hasTop) {
+    y = [item floatValueForKey:@"top" defaultValue:0];
+  }
+  return CGRectMake(x, y, width, height);
+}
+
+/// Map typography weight 100-900 to the matching UIFontWeight. Unknown values use Regular.
+static UIFontWeight PNSUIFontWeightFromNavTextWeight(NSInteger value) {
+  switch (value) {
+    case 100: return UIFontWeightUltraLight; // -0.8
+    case 200: return UIFontWeightThin;       // -0.6
+    case 300: return UIFontWeightLight;      // -0.4
+    case 400: return UIFontWeightRegular;    //  0.0
+    case 500: return UIFontWeightMedium;     //  0.23
+    case 600: return UIFontWeightSemibold;   //  0.3
+    case 700: return UIFontWeightBold;       //  0.4
+    case 800: return UIFontWeightHeavy;      //  0.56
+    case 900: return UIFontWeightBlack;      //  0.62
+    default:  return UIFontWeightRegular;
+  }
+}
+
+static BOOL PNSIsExactDesignTextWeight(NSInteger value) {
+  switch (value) {
+    case 100:
+    case 200:
+    case 300:
+    case 400:
+    case 500:
+    case 600:
+    case 700:
+    case 800:
+    case 900:
+      return YES;
+    default:
+      return NO;
+  }
+}
+
+/// Dart already maps deprecated logBtnTextBold=true to 600 and defaults missing weight to 400.
+/// Keep the same mapping here in case an older JSON payload still has only logBtnTextBold.
+static UIFontWeight PNSLoginBtnFontWeight(NSDictionary *dict) {
+  id value = dict[@"logBtnTextWeight"];
+  if ([value isKindOfClass:[NSNumber class]] && PNSIsExactDesignTextWeight([value integerValue])) {
+    return PNSUIFontWeightFromNavTextWeight([value integerValue]);
+  }
+  return [dict boolValueForKey:@"logBtnTextBold" defaultValue:NO] ? UIFontWeightSemibold : UIFontWeightRegular;
+}
+
+static UIFont *PNSSwitchAccTextFont(NSDictionary *dict, CGFloat defaultSize) {
+  CGFloat size = [dict floatValueForKey:@"switchAccTextSize" defaultValue:defaultSize];
+  id value = dict[@"switchAccTextWeight"];
+  if ([value isKindOfClass:[NSNumber class]]) {
+    return [UIFont systemFontOfSize:size weight:PNSUIFontWeightFromNavTextWeight([value integerValue])];
+  }
+  return [UIFont systemFontOfSize:size];
+}
 
 @implementation PNSBuildModelUtils
 
@@ -391,8 +508,24 @@
         NSInteger contentWidth = screenSize.width;
         for (int i = 0 ; i < count; i++) {
           UIButton *itemView = (UIButton *)customArrayView[i];
-          NSInteger X = (contentWidth - (width * count + space * (count - 1))) / 2 + (space + width) * i; /// 两端评分
-          itemView.frame = CGRectMake( X, offsetY, itemView.frame.size.width, itemView.frame.size.height );
+          int pinLeft = [customThirdView intValueForKey:@"left" defaultValue:-1];
+          int pinBottom = [customThirdView intValueForKey:@"bottom" defaultValue:-1];
+          // Keep the original centered layout unless left/bottom are actually set (> 0).
+          if (pinLeft > 0 || pinBottom > 0) {
+            CGFloat itemH = itemView.frame.size.height > 0 ? itemView.frame.size.height : width;
+            CGFloat itemY = offsetY;
+            if (pinBottom > 0) {
+              itemY = contentViewFrame.size.height - pinBottom - itemH;
+              if (itemY < 0) itemY = 0;
+            }
+            CGFloat startX = pinLeft > 0
+              ? pinLeft
+              : (contentWidth - (width * count + space * (count - 1))) / 2.0;
+            itemView.frame = CGRectMake(startX + (space + width) * i, itemY, width, itemH);
+          } else {
+            NSInteger X = (contentWidth - (width * count + space * (count - 1))) / 2 + (space + width) * i;
+            itemView.frame = CGRectMake( X, offsetY, itemView.frame.size.width, itemView.frame.size.height );
+          }
         }
       };
     }
@@ -513,8 +646,23 @@
         }
   };
   
+  // 蒙层颜色，对应官方 alertBlurViewColor，默认黑色。
   model.alertBlurViewColor = [self getColor: [viewConfig stringValueForKey: @"alertBlurViewColor" defaultValue: @"#000000"]];
-  model.alertBlurViewAlpha = [viewConfig floatValueForKey: @"dialogAlpha" defaultValue: 0.5];
+  // 蒙层透明度，对应官方 alertBlurViewAlpha。
+  // 优先用 alertBlurViewAlpha；没传时再用 dialogAlpha，兼容旧配置。默认 0.5。
+  {
+    id blurAlphaValue = [viewConfig objectForKey:@"alertBlurViewAlpha"];
+    id dialogAlphaValue = [viewConfig objectForKey:@"dialogAlpha"];
+    CGFloat blurAlpha = 0.5f;
+    if (blurAlphaValue != nil && ![blurAlphaValue isKindOfClass:[NSNull class]]) {
+      blurAlpha = [viewConfig floatValueForKey:@"alertBlurViewAlpha" defaultValue:0.5];
+    } else if (dialogAlphaValue != nil && ![dialogAlphaValue isKindOfClass:[NSNull class]]) {
+      blurAlpha = [viewConfig floatValueForKey:@"dialogAlpha" defaultValue:0.5];
+    }
+    model.alertBlurViewAlpha = blurAlpha;
+  }
+  // 弹窗内容透明度，对应官方 alertContentViewAlpha，默认 1.0（完全不透明）。
+  model.alertContentViewAlpha = [viewConfig floatValueForKey:@"alertContentViewAlpha" defaultValue:1.0];
   NSArray *alertCornerRadiusArray = [viewConfig arrayValueForKey: @"dialogCornerRadiusArray" defaultValue: @[@10, @10, @10, @10]];
   model.alertCornerRadiusArray = alertCornerRadiusArray;
       
@@ -1739,12 +1887,18 @@
   #pragma mark 0、公共样式
   #pragma mark 1、状态栏
   #pragma mark 2、导航栏
+  CGFloat navTextSize = [dict floatValueForKey: @"navTextSize" defaultValue: 20.0];
+  UIFont *navFont = [UIFont systemFontOfSize:navTextSize];
+  if ([dict[@"navTextWeight"] isKindOfClass:[NSNumber class]]) {
+    UIFontWeight weight = PNSUIFontWeightFromNavTextWeight([dict[@"navTextWeight"] integerValue]);
+    navFont = [UIFont systemFontOfSize:navTextSize weight:weight];
+  }
   NSAttributedString *attrs = [
     [NSAttributedString alloc]
       initWithString: [dict stringValueForKey: @"navText" defaultValue: @"一键登录授权页面"]
           attributes: @{
             NSForegroundColorAttributeName: [self getColor: [dict stringValueForKey: @"navTextColor" defaultValue: @"#000000"]],
-            NSFontAttributeName : [UIFont systemFontOfSize: [dict floatValueForKey: @"navTextSize" defaultValue: 20.0]]
+            NSFontAttributeName : navFont
           }
   ];
   /// 弹窗标题设置不一致
@@ -1752,6 +1906,26 @@
     model.alertTitle = attrs;
   } else {
     model.navTitle = attrs;
+  }
+  // Official alertTitleFrameBlock. Omit the key to keep the SDK default position.
+  // The default frame is the full title bar and the label is vertically
+  // centered. Only changing origin.y (e.g. 26) would push the glyphs out
+  // of the bar, leaving a faint sliver on the light background.
+  if ([dict[@"alertTitleOffsetY"] isKindOfClass:[NSNumber class]]) {
+    CGFloat titleOffsetY = [dict floatValueForKey:@"alertTitleOffsetY" defaultValue:0];
+    CGFloat titleHeight = MAX(ceil(navTextSize * 1.2), navTextSize);
+    model.alertTitleFrameBlock = ^CGRect(CGSize screenSize, CGSize superViewSize, CGRect frame) {
+      frame.origin.y = titleOffsetY;
+      frame.size.height = titleHeight;
+      return frame;
+    };
+    CGFloat minBarHeight = titleOffsetY + titleHeight;
+    model.alertTitleBarFrameBlock = ^CGRect(CGSize screenSize, CGSize superViewSize, CGRect frame) {
+      if (frame.size.height < minBarHeight) {
+        frame.size.height = minBarHeight;
+      }
+      return frame;
+    };
   }
   if (model.navIsHidden) {
     if (!model.hideNavBackItem) {
@@ -1825,7 +1999,12 @@
     ];
     model.sloganFrameBlock = ^CGRect(CGSize screenSize, CGSize superViewSize, CGRect frame) {
       if (screenSize.height > screenSize.width) {
-        frame.origin.y = [dict floatValueForKey: @"sloganOffsetY" defaultValue: 20 + 80 + 20];
+        if ([dict[@"sloganOffsetY_B"] isKindOfClass:[NSNumber class]]) {
+          frame.origin.y = superViewSize.height - [dict floatValueForKey:@"sloganOffsetY_B" defaultValue:0] - frame.size.height;
+        } else {
+          frame.origin.y = [dict floatValueForKey: @"sloganOffsetY" defaultValue: 20 + 80 + 20];
+        }
+        PNSApplyHorizontalGravity(&frame, superViewSize, [dict intValueForKey:@"sloganLayoutGravity" defaultValue:-1], [dict floatValueForKey:@"sloganOffsetX" defaultValue:0]);
         return frame;
       } else {
         return CGRectZero;
@@ -1833,9 +2012,25 @@
     };
   }
   #pragma mark 5、掩码栏
+  {
+    // Only override the SDK default number font when the caller actually set size or weight.
+    BOOL hasNumberSize = [dict[@"numberSize"] isKindOfClass:[NSNumber class]];
+    BOOL hasNumberWeight = [dict[@"numberTextWeight"] isKindOfClass:[NSNumber class]];
+    if (hasNumberWeight) {
+      CGFloat numberSize = [dict floatValueForKey:@"numberSize" defaultValue:17];
+      model.numberFont = [UIFont systemFontOfSize:numberSize weight:PNSUIFontWeightFromNavTextWeight([dict[@"numberTextWeight"] integerValue])];
+    } else if (hasNumberSize) {
+      model.numberFont = [UIFont systemFontOfSize:[dict floatValueForKey:@"numberSize" defaultValue:17]];
+    }
+  }
   model.numberFrameBlock = ^CGRect(CGSize screenSize, CGSize superViewSize, CGRect frame) {
       if (screenSize.height > screenSize.width) {
-        frame.origin.y = [dict floatValueForKey: @"numFieldOffsetY" defaultValue: 130 + 20 + 15];
+        if ([dict[@"numFieldOffsetY_B"] isKindOfClass:[NSNumber class]]) {
+          frame.origin.y = superViewSize.height - [dict floatValueForKey:@"numFieldOffsetY_B" defaultValue:0] - frame.size.height;
+        } else {
+          frame.origin.y = [dict floatValueForKey: @"numFieldOffsetY" defaultValue: 130 + 20 + 15];
+        }
+        PNSApplyHorizontalGravity(&frame, superViewSize, [dict intValueForKey:@"numberLayoutGravity" defaultValue:-1], [dict floatValueForKey:@"numberFieldOffsetX" defaultValue:0]);
       } else {
         frame.origin.y = 15 + 80 + 15;
       }
@@ -1848,7 +2043,7 @@
         initWithString: [dict stringValueForKey: @"logBtnText" defaultValue: @"一键登录"]
             attributes: @{
               NSForegroundColorAttributeName: [self getColor: [dict stringValueForKey: @"logBtnTextColor" defaultValue: @"#ff00ff"]],
-              NSFontAttributeName: [UIFont systemFontOfSize: [dict floatValueForKey: @"logBtnTextSize" defaultValue: 23] weight:[dict boolValueForKey:@"logBtnTextBold" defaultValue:NO] ? UIFontWeightSemibold : UIFontWeightRegular]
+              NSFontAttributeName: [UIFont systemFontOfSize: [dict floatValueForKey: @"logBtnTextSize" defaultValue: 23] weight:PNSLoginBtnFontWeight(dict)]
             }
   ];
   NSArray *logBtnCustomBackgroundImagePath = [[dict stringValueForKey: @"logBtnBackgroundPath" defaultValue: @","] componentsSeparatedByString:@","];
@@ -1871,12 +2066,38 @@
       ];
     }
   }
+  if (model.loginBtnBgImgs.count == 0) {
+    NSString *btnColor = [dict stringValueForKey:@"logBtnBackgroundColor" defaultValue:nil];
+    if (btnColor.length > 0) {
+      CGFloat w = [dict floatValueForKey:@"logBtnWidth" defaultValue:300];
+      CGFloat h = [dict floatValueForKey:@"logBtnHeight" defaultValue:56];
+      CGFloat radius = [dict floatValueForKey:@"logBtnCornerRadius" defaultValue:h / 2.0];
+      UIImage *img = PNSImageWithColor([self getColor:btnColor], CGSizeMake(w, h), radius);
+      if (img != nil) {
+        model.loginBtnBgImgs = @[img, img, img];
+      }
+    }
+  }
   model.loginBtnFrameBlock = ^CGRect(CGSize screenSize, CGSize superViewSize, CGRect frame) {
       if (screenSize.height > screenSize.width) {
-        frame.size.width = [dict floatValueForKey: @"logBtnWidth" defaultValue: 300];
-        frame.size.height = [dict floatValueForKey: @"logBtnHeight" defaultValue: 40];
-        frame.origin.y = [dict floatValueForKey: @"logBtnOffsetY" defaultValue: 170 + 30 + 20];
-        frame.origin.x = (superViewSize.width - [dict floatValueForKey: @"logBtnWidth" defaultValue: 300]) * 0.5;
+        CGFloat width = [dict floatValueForKey: @"logBtnWidth" defaultValue: 300];
+        CGFloat height = [dict floatValueForKey: @"logBtnHeight" defaultValue: 40];
+        frame.size.width = width;
+        frame.size.height = height;
+        if ([dict[@"logBtnOffsetY_B"] isKindOfClass:[NSNumber class]]) {
+          frame.origin.y = superViewSize.height - [dict floatValueForKey:@"logBtnOffsetY_B" defaultValue:0] - height;
+        } else {
+          frame.origin.y = [dict floatValueForKey: @"logBtnOffsetY" defaultValue: 170 + 30 + 20];
+        }
+        NSInteger gravity = [dict intValueForKey:@"logBtnLayoutGravity" defaultValue:1];
+        CGFloat offsetX = [dict floatValueForKey:@"logBtnOffsetX" defaultValue:0];
+        if (gravity == 0) {
+          frame.origin.x = offsetX;
+        } else if (gravity == 2) {
+          frame.origin.x = superViewSize.width - width - offsetX;
+        } else {
+          frame.origin.x = (superViewSize.width - width) * 0.5 + offsetX;
+        }
       } else {
         frame.origin.y = 110 + 30 + 20;
       }
@@ -1888,7 +2109,7 @@
        [NSAttributedString alloc] initWithString: [dict stringValueForKey: @"switchAccText" defaultValue: @"切换到其他方式"]
        attributes: @{
          NSForegroundColorAttributeName: [self getColor: [dict stringValueForKey: @"switchAccTextColor" defaultValue: @"#555555"]],
-         NSFontAttributeName : [UIFont systemFontOfSize: [dict floatValueForKey: @"switchAccTextSize" defaultValue: 18]]
+         NSFontAttributeName : PNSSwitchAccTextFont(dict, 18)
        }
     ];
     model.changeBtnFrameBlock = ^CGRect(CGSize screenSize, CGSize superViewSize, CGRect frame) {
@@ -1896,9 +2117,17 @@
         CGFloat height = MAX(30, [dict floatValueForKey:@"switchAccButtonHeight" defaultValue:30]);
         CGFloat width = MIN(superViewSize.width - 20,
             [dict floatValueForKey:@"switchAccButtonWidth" defaultValue:superViewSize.width - 20]);
+        CGFloat originY = [dict floatValueForKey:@"switchOffsetY" defaultValue:frame.origin.y];
+        // When a background color is set, the app already computed the top
+        // from the real button height. Keep the old (30 - height) / 2
+        // centering only for the expand-hit-area path (no background).
+        NSString *switchAccBackgroundColor = [dict stringValueForKey:@"switchAccBackgroundColor" defaultValue:nil];
+        if (!(switchAccBackgroundColor.length > 0) && height > 30) {
+          originY += (30 - height) / 2;
+        }
         return CGRectMake(
           (superViewSize.width - width) / 2,
-          [dict floatValueForKey:@"switchOffsetY" defaultValue:frame.origin.y] + (30 - height) / 2,
+          originY,
           width,
           height
         );
@@ -1909,56 +2138,151 @@
   }
   #pragma mark 8、自定义控件区（如其他方式登录）
   NSDictionary *customThirdView = [dict dictValueForKey: @"customThirdView" defaultValue: nil];
-  if (customThirdView != nil) {
-    NSMutableArray * customArrayView = [NSMutableArray array]; /// 空数组，有意义
-    NSArray * customArray = [customThirdView arrayValueForKey: @"viewItemPath" defaultValue: nil]; //空数组，有意义
-    NSArray * customNameArray = [customThirdView arrayValueForKey: @"viewItemName" defaultValue: nil]; //空数组，有意义
-    if(customArray != nil && customArray.count > 0){
-      /// 第三方图标按钮的相关参数
-      int width = [customThirdView intValueForKey: @"itemWidth" defaultValue: 70];
-      int height = [customThirdView intValueForKey: @"itemHeight" defaultValue: 70];
-      int offsetY = [customThirdView intValueForKey: @"top" defaultValue: 20];
-      int space = [customThirdView intValueForKey: @"space" defaultValue: 30];
-      int textSize = [customThirdView intValueForKey: @"size" defaultValue: 17];
-      NSString *color = [customThirdView stringValueForKey: @"color" defaultValue: @"#3C4E5F"];
-      
-      for (int i = 0 ; i < customArray.count; i++) {
-        CustomButton *button = [[CustomButton alloc] initWithFrame:CGRectMake(0, 0, width, height)];
-        button.titleLabel.textAlignment = NSTextAlignmentCenter;
-        button.titleLabel.font = [UIFont systemFontOfSize: textSize];
-        [button setTag: i];
-        [button setTitle: customNameArray[i] forState:UIControlStateNormal];
-        [button setTitleColor: [self getColor: color] forState:UIControlStateNormal];
-        [button setBackgroundImage:[self changeUriPathToImage: customArray[i]] forState:UIControlStateNormal];
-        [button addTarget:target action: selector forControlEvents:UIControlEventTouchUpInside];
-        [customArrayView addObject: button];
+  NSMutableArray * customArrayView = [NSMutableArray array]; /// 空数组，有意义
+  NSArray * customArray = [customThirdView arrayValueForKey: @"viewItemPath" defaultValue: nil]; //空数组，有意义
+  NSArray * customNameArray = [customThirdView arrayValueForKey: @"viewItemName" defaultValue: nil]; //空数组，有意义
+  int width = 70;
+  int offsetY = 20;
+  int space = 30;
+  if(customArray != nil && customArray.count > 0){
+    /// 第三方图标按钮的相关参数
+    width = [customThirdView intValueForKey: @"itemWidth" defaultValue: 70];
+    int height = [customThirdView intValueForKey: @"itemHeight" defaultValue: 70];
+    offsetY = [customThirdView intValueForKey: @"top" defaultValue: 20];
+    space = [customThirdView intValueForKey: @"space" defaultValue: 30];
+    int textSize = [customThirdView intValueForKey: @"size" defaultValue: 17];
+    NSString *color = [customThirdView stringValueForKey: @"color" defaultValue: @"#3C4E5F"];
+    
+    for (int i = 0 ; i < customArray.count; i++) {
+      CustomButton *button = [[CustomButton alloc] initWithFrame:CGRectMake(0, 0, width, height)];
+      button.titleLabel.textAlignment = NSTextAlignmentCenter;
+      button.titleLabel.font = [UIFont systemFontOfSize: textSize];
+      [button setTag: i];
+      [button setTitle: customNameArray[i] forState:UIControlStateNormal];
+      [button setTitleColor: [self getColor: color] forState:UIControlStateNormal];
+      [button setBackgroundImage:[self changeUriPathToImage: customArray[i]] forState:UIControlStateNormal];
+      [button addTarget:target action: selector forControlEvents:UIControlEventTouchUpInside];
+      [customArrayView addObject: button];
+    }
+  }
+  // Official changeBtn has no background API. A same-size custom button is
+  // used when a color is set. Styling the official control from this host
+  // (or covering it with a non-interactive backdrop) often ate the taps.
+  NSString *switchAccBackgroundColor = [dict stringValueForKey:@"switchAccBackgroundColor" defaultValue:nil];
+  BOOL hasSwitchAccBackground = switchAccBackgroundColor.length > 0 && !model.changeBtnIsHidden;
+  if (hasSwitchAccBackground) {
+    model.changeBtnIsHidden = YES;
+  }
+  NSArray *customTextConfigs = [dict arrayValueForKey:@"customTextViews" defaultValue:nil];
+  NSMutableArray *customTextViews = [NSMutableArray array];
+  if (customTextConfigs.count > 0) {
+    for (NSUInteger i = 0; i < customTextConfigs.count; i++) {
+      id item = customTextConfigs[i];
+      if (![item isKindOfClass:[NSDictionary class]]) continue;
+      NSDictionary *itemDict = (NSDictionary *)item;
+      NSString *title = [itemDict stringValueForKey:@"text" defaultValue:@""];
+      if (title.length == 0) continue;
+      UIButton *labelButton = [UIButton buttonWithType:UIButtonTypeCustom];
+      labelButton.backgroundColor = [UIColor clearColor];
+      BOOL pinRight = [itemDict[@"right"] isKindOfClass:[NSNumber class]];
+      labelButton.contentHorizontalAlignment = pinRight ? UIControlContentHorizontalAlignmentRight : UIControlContentHorizontalAlignmentLeft;
+      NSInteger weightValue = [itemDict intValueForKey:@"fontWeight" defaultValue:400];
+      UIFont *font = [UIFont systemFontOfSize:[itemDict floatValueForKey:@"fontSize" defaultValue:14]
+                                       weight:PNSUIFontWeightFromNavTextWeight(weightValue)];
+      UIColor *textColor = [self getColor:[itemDict stringValueForKey:@"color" defaultValue:@"#292929"]];
+      [labelButton setTitle:title forState:UIControlStateNormal];
+      [labelButton setTitleColor:textColor forState:UIControlStateNormal];
+      labelButton.titleLabel.font = font;
+      labelButton.tag = 1000 + (NSInteger)i;
+      NSString *action = [itemDict stringValueForKey:@"action" defaultValue:@""];
+      if ([action isEqualToString:@"otherPhone"] && target != nil && [target respondsToSelector:@selector(switchAccClick:)]) {
+        [labelButton addTarget:target action:@selector(switchAccClick:) forControlEvents:UIControlEventTouchUpInside];
+      } else {
+        labelButton.userInteractionEnabled = NO;
       }
-      /// 添加第三方图标
-      model.customViewBlock = ^(UIView * _Nonnull superCustomView) {
-        if (backgroundView != nil) {
-          [superCustomView addSubview: backgroundView];
+      [customTextViews addObject:labelButton];
+    }
+  }
+  if (customArrayView.count > 0 || hasSwitchAccBackground || customTextViews.count > 0) {
+    __block UIView *customHost = nil;
+    __block UIButton *switchAccButton = nil;
+    UIColor *switchAccBgColor = hasSwitchAccBackground ? [self getColor:switchAccBackgroundColor] : nil;
+    CGFloat switchAccRadius = [dict floatValueForKey:@"switchAccCornerRadius" defaultValue:0];
+    if (hasSwitchAccBackground) {
+      switchAccButton = [UIButton buttonWithType:UIButtonTypeCustom];
+      NSAttributedString *title = model.changeBtnTitle;
+      if (title.length == 0) {
+        title = [
+          [NSAttributedString alloc] initWithString: [dict stringValueForKey:@"switchAccText" defaultValue:@"切换到其他方式"]
+          attributes: @{
+            NSForegroundColorAttributeName: [self getColor: [dict stringValueForKey:@"switchAccTextColor" defaultValue:@"#555555"]],
+            NSFontAttributeName: PNSSwitchAccTextFont(dict, 18)
+          }
+        ];
+      }
+      [switchAccButton setAttributedTitle:title forState:UIControlStateNormal];
+      switchAccButton.backgroundColor = switchAccBgColor;
+      switchAccButton.layer.cornerRadius = switchAccRadius;
+      switchAccButton.clipsToBounds = YES;
+      [switchAccButton addTarget:target action:@selector(switchAccClick:) forControlEvents:UIControlEventTouchUpInside];
+    }
+    /// 添加第三方图标
+    model.customViewBlock = ^(UIView * _Nonnull superCustomView) {
+      customHost = superCustomView;
+      if ([superCustomView isMemberOfClass:[UIView class]]) {
+        object_setClass(superCustomView, [PNSPassthroughView class]);
+      }
+      if (backgroundView != nil) {
+        [superCustomView addSubview: backgroundView];
+      }
+      if (switchAccButton != nil) {
+        [superCustomView addSubview: switchAccButton];
+      }
+      for (int i = 0 ; i < customArrayView.count; i++) {
+        [superCustomView addSubview: customArrayView[i]];
+      }
+      for (UIView *textView in customTextViews) {
+        [superCustomView addSubview:textView];
+      }
+    };
+    
+    model.customViewLayoutBlock = ^(
+      CGSize screenSize,       /// 全屏参数
+      CGRect contentViewFrame, /// contentView参数
+      CGRect navFrame,         /// 导航参数
+      CGRect titleBarFrame,    /// title参数
+      CGRect logoFrame,        /// logo区域参数
+      CGRect sloganFrame,      /// slogan参数
+      CGRect numberFrame,      /// 号码处参数
+      CGRect loginFrame,       /// 登录按钮处的参数
+      CGRect changeBtnFrame,   /// 切换到其他的参数
+      CGRect privacyFrame      /// 协议区域的参数
+    ) {
+      if (backgroundView != nil) {
+        backgroundView.frame = CGRectMake(0, -CGRectGetMaxY(navFrame), contentViewFrame.size.width, contentViewFrame.size.height);
+      }
+      if (switchAccButton != nil) {
+        CGFloat contentWidth = contentViewFrame.size.width;
+        if (contentWidth <= 0) {
+          contentWidth = customHost.bounds.size.width;
         }
-        for (int i = 0 ; i < customArrayView.count; i++) {
-          [superCustomView addSubview: customArrayView[i]];
+        if (contentWidth <= 0) {
+          contentWidth = (PNSBuildModelStyleAlertPortrait == style || PNSBuildModelStyleAlertLandscape == style)
+            ? [dict floatValueForKey:@"dialogWidth" defaultValue:screenSize.width]
+            : screenSize.width;
         }
-      };
-      
-      model.customViewLayoutBlock = ^(
-        CGSize screenSize,       /// 全屏参数
-        CGRect contentViewFrame, /// contentView参数
-        CGRect navFrame,         /// 导航参数
-        CGRect titleBarFrame,    /// title参数
-        CGRect logoFrame,        /// logo区域参数
-        CGRect sloganFrame,      /// slogan参数
-        CGRect numberFrame,      /// 号码处参数
-        CGRect loginFrame,       /// 登录按钮处的参数
-        CGRect changeBtnFrame,   /// 切换到其他的参数
-        CGRect privacyFrame      /// 协议区域的参数
-      ) {
-        if (backgroundView != nil) {
-          backgroundView.frame = CGRectMake(0, -CGRectGetMaxY(navFrame), contentViewFrame.size.width, contentViewFrame.size.height);
+        CGFloat buttonWidth = MIN(contentWidth - 20,
+            [dict floatValueForKey:@"switchAccButtonWidth" defaultValue:contentWidth - 20]);
+        CGFloat buttonHeight = MAX(30, [dict floatValueForKey:@"switchAccButtonHeight" defaultValue:30]);
+        CGFloat originY = [dict floatValueForKey:@"switchOffsetY" defaultValue:changeBtnFrame.origin.y];
+        if (changeBtnFrame.size.width > 0 && changeBtnFrame.size.height > 0) {
+          switchAccButton.frame = changeBtnFrame;
+        } else {
+          switchAccButton.frame = CGRectMake((contentWidth - buttonWidth) / 2, originY, buttonWidth, buttonHeight);
         }
-        NSUInteger count = customArrayView.count;
+      }
+      NSUInteger count = customArrayView.count;
+      if (count > 0) {
         NSInteger contentWidth = screenSize.width;
         /// 弹窗模式需要重新获取他的宽度
         if (PNSBuildModelStyleAlertPortrait == style || PNSBuildModelStyleAlertLandscape == style){
@@ -1966,11 +2290,39 @@
         }
         for (int i = 0 ; i < count; i++) {
           UIButton *itemView = (UIButton *)customArrayView[i];
-          NSInteger X = (contentWidth - (width * count + space * (count - 1))) / 2 + (space + width) * i; /// 两端评分
-          itemView.frame = CGRectMake( X, offsetY, itemView.frame.size.width, itemView.frame.size.height );
+          int pinLeft = [customThirdView intValueForKey:@"left" defaultValue:-1];
+          int pinBottom = [customThirdView intValueForKey:@"bottom" defaultValue:-1];
+          // Keep the original centered layout unless left/bottom are actually set (> 0).
+          if (pinLeft > 0 || pinBottom > 0) {
+            CGFloat itemH = itemView.frame.size.height > 0 ? itemView.frame.size.height : width;
+            CGFloat itemY = offsetY;
+            if (pinBottom > 0) {
+              itemY = contentViewFrame.size.height - pinBottom - itemH;
+              if (itemY < 0) itemY = 0;
+            }
+            CGFloat startX = pinLeft > 0
+              ? pinLeft
+              : (contentWidth - (width * count + space * (count - 1))) / 2.0;
+            itemView.frame = CGRectMake(startX + (space + width) * i, itemY, width, itemH);
+          } else {
+            NSInteger X = (contentWidth - (width * count + space * (count - 1))) / 2 + (space + width) * i;
+            itemView.frame = CGRectMake( X, offsetY, itemView.frame.size.width, itemView.frame.size.height );
+          }
         }
-      };
-    }
+      }
+      CGSize textParentSize = contentViewFrame.size;
+      if (textParentSize.width <= 0 || textParentSize.height <= 0) {
+        textParentSize = screenSize;
+      }
+      for (NSUInteger i = 0; i < customTextViews.count; i++) {
+        UIView *textView = customTextViews[i];
+        NSInteger tagIndex = textView.tag - 1000;
+        if (tagIndex < 0 || tagIndex >= (NSInteger)customTextConfigs.count) continue;
+        id item = customTextConfigs[tagIndex];
+        if (![item isKindOfClass:[NSDictionary class]]) continue;
+        textView.frame = PNSFrameForCustomText((NSDictionary *)item, textParentSize);
+      }
+    };
   }
   #pragma mark 9、协议栏
   if (!model.checkBoxIsHidden) {

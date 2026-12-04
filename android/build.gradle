@@ -15,7 +15,8 @@ buildscript {
     }
 
     dependencies {
-        classpath 'com.android.tools.build:gradle:4.1.3'
+        // Align with the example app / Flutter 3.50 Android toolchain.
+        classpath 'com.android.tools.build:gradle:9.3.1'
     }
 }
 

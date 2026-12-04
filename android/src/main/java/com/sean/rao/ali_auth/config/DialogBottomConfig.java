@@ -3,15 +3,9 @@ package com.sean.rao.ali_auth.config;
 import android.content.pm.ActivityInfo;
 import android.os.Build;
 
-import androidx.core.graphics.drawable.RoundedBitmapDrawable;
-import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
 
 import com.mobile.auth.gatewayauth.AuthRegisterViewConfig;
 import com.sean.rao.ali_auth.common.CustomAuthUIControlClickListener;
-import com.sean.rao.ali_auth.utils.AppUtils;
-import com.sean.rao.ali_auth.utils.UtilTool;
-
-import java.io.IOException;
 
 public class DialogBottomConfig extends BaseUIConfig {
 
@@ -36,17 +30,9 @@ public class DialogBottomConfig extends BaseUIConfig {
                 .setRootViewId(AuthRegisterViewConfig.RootViewId.ROOT_VIEW_ID_BODY)
                 .build());
 
-        if (jsonObject.containsKey("pageBackgroundPath") && !jsonObject.getString("pageBackgroundPath").isEmpty()) {
-            try {
-                RoundedBitmapDrawable pageBackgroundDrawable = RoundedBitmapDrawableFactory.create(mContext.getResources(), UtilTool.getPathToBitmap(mContext, jsonObject.getString("pageBackgroundPath")));
-                pageBackgroundDrawable.setCornerRadius(AppUtils.dp2px(mContext, jsonObject.getIntValue("pageBackgroundRadius")));
-                config.setPageBackgroundDrawable(pageBackgroundDrawable);
-            } catch (IOException e) {
-                // eventSink.success(UtilTool.resultFormatData("500000", null, e.getMessage()));
-                showResult("500000", "背景处理时出现错误", e.getMessage());
-            }
-        }
+        initDialogPageBackground();
 
+        configSwitchAcc();
         mAuthHelper.setUIClickListener(new CustomAuthUIControlClickListener());
         mAuthHelper.setAuthUIConfig(config.setScreenOrientation(authPageOrientation).create());
     }
