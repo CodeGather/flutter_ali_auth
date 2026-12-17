@@ -267,6 +267,18 @@ bool bool_false = false;
   }
 }
 
+/// 自定义切换账号按钮（带背景胶囊）。官方 changeBtn 用 customView 设样式时经常吃掉点击，因此隐藏。
+/// 先发 700001，让 Flutter 打开手动输入流程，再关闭授权页。
+- (void)switchAccClick:(id)sender {
+  if ([sender isKindOfClass:[UIControl class]]) {
+    ((UIControl *)sender).enabled = NO;
+  }
+  [self showResult:@{ @"resultCode": @"700001" }];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [[TXCommonHandler sharedInstance] cancelLoginVCAnimated:YES complete:nil];
+  });
+}
+
 // 一键登录预取号
 - (void)getPreLogin:(FlutterMethodCall*)call result:(FlutterResult)result{
     [self accelerateLogin:_model call:call result:result complete:^{}];
@@ -365,13 +377,6 @@ bool bool_false = false;
             [self updateCarrierSloganForModel:model];
             [[TXCommonHandler sharedInstance] getLoginTokenWithTimeout:timeout controller:_vc model:model complete:^(NSDictionary * _Nonnull resultDic) {
               NSString *code = [resultDic objectForKey:@"resultCode"];
-//              UITapGestureRecognizer * tapGesture = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(clickAllScreen:)];
-//
-//              UIView *headerView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, _vc.view.bounds.size.width, _vc.view.bounds.size.height)];
-              //将手势添加到需要相应的view中去
-              [[weakSelf findCurrentViewController].view hitTest:CGPointMake(_vc.view.bounds.size.width, _vc.view.bounds.size.height) withEvent:nil];
-//              [[weakSelf findCurrentViewController].view addSubview:headerView];
-              
               // 当未勾选隐私协议时，弹出 Toast 提示
               if ([PNSCodeLoginControllerClickLoginBtn isEqualToString:code] && !self->_isChecked) {
               } else if ([PNSCodeSuccess isEqualToString:code]) {

@@ -38,6 +38,7 @@ public class FullLandConfig extends BaseUIConfig {
         }
         updateScreenSize(authPageOrientation);
 
+        configSwitchAcc();
         mAuthHelper.setUIClickListener(new CustomAuthUIControlClickListener());
         mAuthHelper.setAuthUIConfig(config.setScreenOrientation(authPageOrientation).create());
     }

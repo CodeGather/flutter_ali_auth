@@ -240,3 +240,65 @@ Map<String, dynamic> _$CustomViewToJson(CustomView instance) =>
       'imgPath': instance.imgPath,
       'imgScaleType': (instance.imgScaleType ?? ScaleType.centerCrop).index,
     };
+
+/// Custom text or text-button laid out on the official auth page.
+///
+/// Coordinates are in dp / pt. A positive [right] or [bottom] pins that
+/// edge; otherwise [left] / [top] are used. [action] of `otherPhone`
+/// emits the same 700001 event as the official switch-account button.
+class AliAuthCustomText {
+  late String? text;
+  late int? left;
+  late int? top;
+  late int? right;
+  late int? bottom;
+  late int? width;
+  late int? height;
+  late int? fontSize;
+  late int? fontWeight;
+  late String? color;
+  late String? action;
+
+  AliAuthCustomText({
+    this.text,
+    this.left,
+    this.top,
+    this.right,
+    this.bottom,
+    this.width,
+    this.height,
+    this.fontSize,
+    this.fontWeight,
+    this.color,
+    this.action,
+  });
+
+  factory AliAuthCustomText.fromJson(Map<String, dynamic> json) =>
+      AliAuthCustomText(
+        text: json['text'] as String?,
+        left: json['left'] as int?,
+        top: json['top'] as int?,
+        right: json['right'] as int?,
+        bottom: json['bottom'] as int?,
+        width: json['width'] as int?,
+        height: json['height'] as int?,
+        fontSize: json['fontSize'] as int?,
+        fontWeight: json['fontWeight'] as int?,
+        color: json['color'] as String?,
+        action: json['action'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'text': text,
+        'left': left,
+        'top': top,
+        'right': right,
+        'bottom': bottom,
+        'width': width,
+        'height': height,
+        'fontSize': fontSize,
+        'fontWeight': fontWeight,
+        'color': color,
+        'action': action,
+      };
+}
